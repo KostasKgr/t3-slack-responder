@@ -1,0 +1,20 @@
+# Fake Slack with a real T3. Copy to config.t3-dev.local.yml and set the T3 project and endpoint.
+# See README.md for the dev workflow and docs/t3-project.md for the reply tool and T3 token.
+channels:
+  allow:
+    - platform-support
+
+slack:
+  api_url: http://127.0.0.1:3790/api/
+  profile_fields:
+    team: Team
+
+t3:
+  mcp_url: http://127.0.0.1:3773/mcp
+  project_id: CHANGE-ME-t3-project-id
+  # Select a model for your project if T3's default model uses another provider.
+  # model: {provider: pi, model: CHANGE-ME-model-id}
+  token_file: ~/.config/slack-responder/t3-token
+
+store:
+  path: dev-t3.db

@@ -1,0 +1,9 @@
+bin
+.task
+*.db
+*.db-shm
+*.db-wal
+config.yml
+/config.t3-dev.local.yml
+/taskfile.override.yml
+logs

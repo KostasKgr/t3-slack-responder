@@ -1,0 +1,84 @@
+version: '3'
+
+tasks:
+  build:
+    sources:
+      - ./**/*.go
+      - internal/config/config.cue
+      - fakes/**/*.html
+      - go.mod
+      - go.sum
+    generates:
+      - bin/slack-responder
+      - bin/fakes
+    cmds:
+      - go build -o bin/ ./cmd/...
+
+  test:
+    desc: Unit and integration tests
+    cmds:
+      - go test ./internal/... ./fakes/... {{.CLI_ARGS}}
+
+  test:blackbox:
+    desc: Black-box tests of the built binary against fake Slack and fake T3 (BLACKBOX_RACE=1 builds with -race)
+    cmds:
+      - go test ./test/blackbox/ -count=1 {{.CLI_ARGS}}
+
+  run:
+    deps:
+      - build
+    cmds:
+      - ./bin/slack-responder --config config.yml
+
+  service:install:
+    desc: Install and enable the slack-responder systemd user service for automatic start on boot
+    cmds:
+      - ./scripts/prod.sh install
+
+  run:prod:
+    desc: Build, install/enable slack-responder.service, and restart it under the systemd user manager
+    deps:
+      - build
+    cmds:
+      - ./scripts/prod.sh start
+
+  stop:prod:
+    desc: Stop slack-responder.service
+    cmds:
+      - ./scripts/prod.sh stop
+
+  copilot:refresh:
+    desc: Mint a fresh GitHub Copilot token from ~/.pi/agent/auth.json and update OpenShell copilot-inference
+    cmds:
+      - ./scripts/refresh-copilot-token.sh
+
+  copilot:install:
+    desc: Install and enable the copilot-token-refresh systemd user timer (every 6h, OnBootSec=1min, Persistent=true)
+    cmds:
+      - ./scripts/install-copilot-refresh.sh install
+
+  dev:fakes:
+    desc: Run fake Slack (web UI on SLACK_ADDR, default 127.0.0.1:3790) and fake T3 for local development
+    deps:
+      - build
+    cmds:
+      - ./bin/fakes -slack-addr {{.SLACK_ADDR | default "127.0.0.1:3790"}}
+
+  dev:slack:
+    desc: Run fake Slack only (web UI on SLACK_ADDR, default 127.0.0.1:3790), for use with a real T3
+    deps:
+      - build
+    cmds:
+      - ./bin/fakes -t3=false -slack-addr {{.SLACK_ADDR | default "127.0.0.1:3790"}}
+
+  dev:run:
+    desc: Run the responder against `task dev:fakes`
+    deps:
+      - build
+    env:
+      SLACK_APP_TOKEN: xapp-dev
+      SLACK_BOT_TOKEN: xoxb-dev
+      T3_MCP_TOKEN: dev-token
+      LOG_LEVEL: debug
+    cmds:
+      - ./bin/slack-responder --config config.dev.yml

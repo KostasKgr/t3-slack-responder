@@ -1,0 +1,22 @@
+[Unit]
+Description=Slack responder
+After=t3code.service
+Wants=t3code.service
+# Keep retrying on boot while t3code.service binds :3773 or the network comes up.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=@WORKDIR@
+Environment=NO_COLOR=1
+ExecStart=@WORKDIR@/bin/slack-responder --config @WORKDIR@/config.yml
+Restart=on-failure
+RestartSec=5
+RestartSteps=4
+RestartMaxDelaySec=30
+TimeoutStopSec=30
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

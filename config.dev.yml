@@ -1,0 +1,24 @@
+# Local development against `task dev:fakes`. See cmd/fakes.
+channels:
+  allow:
+    - platform-support
+
+slack:
+  api_url: http://127.0.0.1:3790/api/
+  profile_fields:
+    team: Team
+
+t3:
+  mcp_url: http://127.0.0.1:3791/mcp
+  project_id: dev-project
+
+files:
+  dir: /tmp/slack-responder-dev-files
+
+store:
+  path: dev.db
+
+poll:
+  fast: 200ms
+  quiet: 1s
+  background: 5s

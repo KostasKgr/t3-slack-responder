@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slack mock</title>
+<style>
+  :root {
+    --bg: #ffffff; --panel: #f6f6f7; --sidebar: #3f0e40; --sidebar-fg: #e8dbe8; --sidebar-active: #1164a3;
+    --fg: #1d1c1d; --muted: #616061; --border: #e0e0e0; --hover: #f2f2f3; --mention-bg: #e8f5fa; --mention-fg: #1264a3;
+    --code-bg: #f4f4f4; --ok: #2bac76; --bad: #e01e5a; --bot: #8a5cd1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1d21; --panel: #222529; --sidebar: #19171d; --sidebar-fg: #d1d2d3; --sidebar-active: #1164a3;
+      --fg: #d1d2d3; --muted: #9a9b9c; --border: #35373b; --hover: #222529; --mention-bg: #1d3a52; --mention-fg: #9dd2ff;
+      --code-bg: #2c2d30; --ok: #2bac76; --bad: #e8577f; --bot: #b18ce8;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.46 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .app { display: grid; grid-template-columns: 220px 1fr; grid-template-rows: 44px 1fr; height: 100%; }
+  .app.with-thread { grid-template-columns: 220px 1fr 400px; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+           background: var(--sidebar); color: var(--sidebar-fg); border-bottom: 1px solid rgba(255,255,255,.1); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 700; }
+  header .team { opacity: .7; font-size: 13px; }
+  .pill { margin-left: auto; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid currentColor; }
+  .pill.ok { color: var(--ok); } .pill.bad { color: var(--bad); }
+  nav { background: var(--sidebar); color: var(--sidebar-fg); padding: 12px 8px; overflow-y: auto; }
+  nav h2 { font-size: 13px; font-weight: 600; opacity: .8; margin: 4px 8px 6px; }
+  nav button { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit;
+               font: inherit; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+  nav button:hover { background: rgba(255,255,255,.08); }
+  nav button.active { background: var(--sidebar-active); color: #fff; }
+  nav .hint { font-size: 12px; opacity: .65; margin: 18px 8px 0; line-height: 1.5; }
+  main, aside { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  aside { border-left: 1px solid var(--border); background: var(--bg); }
+  .pane-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-weight: 700; }
+  .pane-head .sub { font-weight: 400; color: var(--muted); font-size: 13px; }
+  .pane-head .close { margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; line-height: 1; }
+  .list { flex: 1; overflow-y: auto; padding: 8px 0; }
+  .empty { color: var(--muted); padding: 24px 16px; }
+  .msg { display: grid; grid-template-columns: 36px 1fr; gap: 8px; padding: 6px 16px; }
+  .msg:hover { background: var(--hover); }
+  .msg > div { min-width: 0; }
+  .msg.selected { background: var(--mention-bg); }
+  .avatar { width: 36px; height: 36px; border-radius: 6px; display: grid; place-items: center; font-weight: 700; color: #fff; font-size: 15px; }
+  .who { font-weight: 700; } .who .tag { font-size: 10px; font-weight: 600; color: var(--muted); border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; margin-left: 4px; vertical-align: 1px; }
+  .time { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .text { white-space: normal; overflow-wrap: anywhere; }
+  .text a { color: var(--mention-fg); }
+  .text code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; font-size: 13px; color: var(--bad); }
+  .text pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 8px; overflow-x: auto; font-size: 13px; margin: 4px 0; }
+  .mention { background: var(--mention-bg); color: var(--mention-fg); border-radius: 3px; padding: 0 2px; }
+  .meta { display: flex; gap: 8px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
+  .reaction { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+  .replies { font-size: 13px; color: var(--mention-fg); background: none; border: 0; padding: 0; cursor: pointer; font-weight: 600; }
+  .replies:hover { text-decoration: underline; }
+  .key { font-size: 11px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+  .note { font-size: 12px; color: var(--muted); font-style: italic; }
+  .typing { padding: 4px 16px 8px; font-size: 13px; color: var(--muted); font-style: italic; }
+  .msg.ephemeral .text { color: var(--muted); }
+  .divider { margin: 8px 16px; border-top: 1px solid var(--border); position: relative; }
+  .divider span { position: absolute; top: -9px; left: 0; background: var(--bg); padding-right: 8px; font-size: 12px; color: var(--muted); }
+  form { border-top: 1px solid var(--border); padding: 10px 16px 14px; display: grid; gap: 6px; }
+  form .row { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  form select, form textarea, form button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+  form textarea { width: 100%; resize: vertical; min-height: 44px; max-height: 240px; padding: 8px 10px; }
+  form button.send { background: var(--ok); color: #fff; border: 0; padding: 4px 14px; cursor: pointer; font-weight: 600; margin-left: auto; }
+  form button.chip { padding: 1px 8px; cursor: pointer; font-size: 12px; }
+  .error { color: var(--bad); font-size: 13px; min-height: 1em; }
+  .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .files img { max-width: 240px; max-height: 160px; border: 1px solid var(--border); border-radius: 6px; display: block; }
+  .file-chip { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; border: 1px solid var(--border); border-radius: 6px;
+               padding: 4px 8px; color: var(--fg); text-decoration: none; background: var(--panel); }
+  .file-chip .size { color: var(--muted); font-size: 12px; }
+  .pending { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pending .file-chip button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; font-size: 14px; line-height: 1; }
+  @media (max-width: 860px) {
+    .app, .app.with-thread { grid-template-columns: 1fr; grid-template-rows: 44px auto 1fr; }
+    nav { display: flex; gap: 4px; padding: 6px; overflow-x: auto; } nav h2, nav .hint { display: none; }
+    nav button { width: auto; white-space: nowrap; }
+    aside { position: fixed; inset: 44px 0 0 0; z-index: 2; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <h1>Slack mock</h1><span class="team" id="team"></span>
+    <span class="pill" id="status">connecting…</span>
+  </header>
+  <nav>
+    <h2>Channels</h2>
+    <div id="channels"></div>
+    <p class="hint">Type <b>@bot</b> to mention the bot. Replies from T3 show up here as the bot's posts. <b>:eyes:</b> means the responder forwarded the mention to T3. Attach files with 📎, or paste a screenshot into the message.</p>
+  </nav>
+  <main>
+    <div class="pane-head"><span id="channel-title"># …</span></div>
+    <div class="list" id="messages"></div>
+    <form id="root-form" autocomplete="off">
+      <div class="row">Post as <select name="user"></select>
+        <button type="button" class="chip" data-insert="@bot ">@bot</button>
+        <button type="button" class="chip" data-attach title="Attach files, or paste an image into the message">📎 Attach</button>
+        <input type="file" name="files" multiple hidden></div>
+      <div class="pending"></div>
+      <textarea name="text" rows="2" placeholder="Message the channel (Enter to send, Shift+Enter for a new line)"></textarea>
+      <div class="row"><span class="error"></span><button class="send">Send</button></div>
+    </form>
+  </main>
+  <aside id="thread" hidden>
+    <div class="pane-head">Thread <span class="sub" id="thread-sub"></span><button class="close" id="thread-close" title="Close">×</button></div>
+    <div class="list" id="thread-messages"></div>
+    <form id="thread-form" autocomplete="off">
+      <div class="row">Reply as <select name="user"></select>
+        <button type="button" class="chip" data-insert="@bot ">@bot</button>
+        <button type="button" class="chip" data-attach title="Attach files, or paste an image into the message">📎 Attach</button>
+        <input type="file" name="files" multiple hidden></div>
+      <div class="pending"></div>
+      <textarea name="text" rows="2" placeholder="Reply in thread (Enter to send)"></textarea>
+      <div class="row"><span class="error"></span><button class="send">Reply</button></div>
+    </form>
+  </aside>
+</div>
+<script>
+"use strict";
+
+const store = {
+  get(k) { try { return localStorage.getItem("slackmock." + k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem("slackmock." + k, v); } catch {} },
+};
+
+let state = { channels: [], users: [], messages: [], statuses: [], ephemerals: [], bot: {}, connected: false };
+let users = {};
+let channel = store.get("channel");
+let threadTS = null;
+let lastSig = "";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nameOf = (id) => { const u = users[id]; return u ? (u.display_name || u.real_name || u.name) : id; };
+
+function avatar(m) {
+  if (m.bot_id) return `<div class="avatar" style="background:var(--bot)" title="bot">${esc((state.bot.name || "B").slice(0, 1).toUpperCase())}</div>`;
+  const n = nameOf(m.user);
+  let h = 0; for (const c of m.user) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `<div class="avatar" style="background:hsl(${h} 45% 45%)">${esc(n.slice(0, 1).toUpperCase())}</div>`;
+}
+
+function link(href, label) {
+  return `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+}
+
+// Slack entities: <@U123>, <@U123|name>, <#C123|name>, <!subteam^S1|name>, <https://x|label>.
+function entity(e) {
+  const [target, label] = e.split("|");
+  if (target.startsWith("@")) return `<span class="mention">@${esc(label || nameOf(target.slice(1)))}</span>`;
+  if (target.startsWith("#")) return `<span class="mention">#${esc(label || target.slice(1))}</span>`;
+  if (target.startsWith("!")) return `<span class="mention">@${esc(label || target.slice(1).replace(/^subteam\^/, ""))}</span>`;
+  if (/^(https?:|mailto:)/.test(target)) return link(esc(target), esc(label || target));
+  return esc("<" + e + ">");
+}
+
+// Enough Markdown for the agent's replies: bold, links and bullets. Code is
+// handled before Slack entities, so text like <here> in code stays literal.
+function inline(s) {
+  s = s.replace(/^(\s*)[-*] /gm, "$1• ");
+  s = esc(s);
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<)]+)/g,
+    (_, text, href, bare) => bare ? link(bare, bare) : link(href, text));
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  return s.replace(/\n/g, "<br>");
+}
+
+function renderSpan(raw) {
+  const codes = [];
+  raw = raw.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0001${codes.length - 1}\u0001`; });
+  let out = "", last = 0;
+  for (const m of raw.matchAll(/<([^<>\s][^<>]*)>/g)) {
+    out += inline(raw.slice(last, m.index)) + entity(m[1]);
+    last = m.index + m[0].length;
+  }
+  out += inline(raw.slice(last));
+  return out.replace(/\u0001(\d+)\u0001/g, (_, i) => `<code>${esc(codes[+i])}</code>`);
+}
+
+function renderText(raw) {
+  return raw.split("```").map((part, i) => i % 2 ? `<pre>${esc(part.replace(/^\n/, ""))}</pre>` : renderSpan(part)).join("");
+}
+
+function time(m) {
+  return m.at ? new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+}
+
+function size(n) {
+  return n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+}
+
+function filesHTML(files) {
+  if (!files || !files.length) return "";
+  return `<div class="files">${files.map((f) => {
+    const href = "/_fake/files/" + encodeURIComponent(f.id);
+    if (/^image\/(png|jpeg|gif|webp)$/.test(f.mimetype)) {
+      return `<a href="${href}" target="_blank" rel="noopener" title="${esc(f.name)} · ${esc(size(f.size))}"><img src="${href}" alt="${esc(f.name)}"></a>`;
+    }
+    return `<a class="file-chip" href="${href}" target="_blank" rel="noopener">📄 ${esc(f.name)} <span class="size">${esc(f.mimetype)} · ${esc(size(f.size))}</span></a>`;
+  }).join("")}</div>`;
+}
+
+function deliveryKey(m) {
+  return (m.metadata && m.metadata.event_payload && m.metadata.event_payload.delivery_key) || "";
+}
+
+// A conversation reaches the bot only once someone mentions it.
+function involvesBot(msgs) {
+  return msgs.some((m) => m.bot_id || m.text.includes("<@" + state.bot.id));
+}
+
+function messageHTML(m, { replies, selected } = {}) {
+  const tag = m.bot_id ? `<span class="tag">APP</span>` : "";
+  const reactions = (m.reactions || []).map((r) => `<span class="reaction">:${esc(r)}: 1</span>`).join("");
+  let thread = "";
+  if (replies && replies.length) {
+    const lastAt = time(replies[replies.length - 1]);
+    thread = `<button class="replies" data-thread="${esc(m.ts)}">${replies.length} ${replies.length === 1 ? "reply" : "replies"}</button>
+              <span class="time">last at ${esc(lastAt)}</span>`;
+  } else if (replies) {
+    thread = `<button class="replies" data-thread="${esc(m.ts)}">Reply in thread</button>`;
+  }
+  const key = deliveryKey(m);
+  const note = replies && !involvesBot([m, ...replies]) ? `<span class="note">not sent to the bot (no @bot mention)</span>` : "";
+  return `<div class="msg${selected ? " selected" : ""}">
+    ${avatar(m)}
+    <div>
+      <div><span class="who">${esc(m.bot_id ? state.bot.name || "bot" : nameOf(m.user))}${tag}</span><span class="time" title="ts ${esc(m.ts)}">${esc(time(m))}</span></div>
+      <div class="text">${renderText(m.text)}</div>
+      ${filesHTML(m.files)}
+      ${reactions || thread || key || note ? `<div class="meta">${reactions}${thread}${note}${key ? `<span class="key" title="Slack message metadata">delivery ${esc(key)}</span>` : ""}</div>` : ""}
+    </div>
+  </div>`;
+}
+
+// A message only one user sees, as Slack shows it to them, labelled with who that is.
+function ephemeralHTML(e) {
+  return `<div class="msg ephemeral">
+    ${avatar({ bot_id: "bot" })}
+    <div>
+      <div><span class="who">${esc(state.bot.name || "bot")}<span class="tag">APP</span></span><span class="time">only visible to ${esc(nameOf(e.user))}</span></div>
+      <div class="text">${renderText(e.text)}</div>
+    </div>
+  </div>`;
+}
+
+// byTS merges messages and ephemeral messages in Slack order, as HTML.
+function byTS(messages, toHTML, ephemerals) {
+  return [...messages.map((m) => ({ ts: m.ts, html: toHTML(m) })), ...ephemerals.map((e) => ({ ts: e.ts, html: ephemeralHTML(e) }))]
+    .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0)).map((x) => x.html).join("");
+}
+
+function stickToBottom(el, fn) {
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+  fn();
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+function render() {
+  $("team").textContent = state.team || "";
+  const status = $("status");
+  status.textContent = state.connected ? "responder connected" : "responder not connected";
+  status.className = "pill " + (state.connected ? "ok" : "bad");
+
+  if (!state.channels.some((c) => c.id === channel)) channel = state.channels[0] ? state.channels[0].id : null;
+  $("channels").innerHTML = state.channels.map((c) =>
+    `<button data-channel="${esc(c.id)}" class="${c.id === channel ? "active" : ""}"># ${esc(c.name)}</button>`).join("");
+  const ch = state.channels.find((c) => c.id === channel);
+  $("channel-title").textContent = ch ? "# " + ch.name : "No channels";
+
+  const inChannel = state.messages.filter((m) => m.channel === channel);
+  const roots = inChannel.filter((m) => !m.thread_ts || m.thread_ts === m.ts);
+  const repliesOf = (ts) => inChannel.filter((m) => m.thread_ts === ts && m.ts !== ts);
+  const notes = state.ephemerals.filter((e) => e.channel === channel);
+
+  stickToBottom($("messages"), () => {
+    $("messages").innerHTML = roots.length
+      ? byTS(roots, (m) => messageHTML(m, { replies: repliesOf(m.ts), selected: m.ts === threadTS }), notes.filter((e) => !e.thread_ts))
+      : `<div class="empty">No messages yet. Say something, and mention <b>@bot</b> to start a T3 thread.</div>`;
+  });
+
+  const root = threadTS && inChannel.find((m) => m.ts === threadTS);
+  $("app").classList.toggle("with-thread", !!root);
+  $("thread").hidden = !root;
+  if (root) {
+    const replies = repliesOf(root.ts);
+    $("thread-sub").textContent = ch ? "# " + ch.name : "";
+    stickToBottom($("thread-messages"), () => {
+      $("thread-messages").innerHTML = messageHTML(root) +
+        `<div class="divider"><span>${replies.length} ${replies.length === 1 ? "reply" : "replies"}</span></div>` +
+        byTS(replies, (m) => messageHTML(m), notes.filter((e) => e.thread_ts === root.ts));
+      // The bot's thread status, as Slack shows it: the bot's name, then the status.
+      const st = state.statuses.find((s) => s.channel === channel && s.thread_ts === root.ts);
+      if (st) $("thread-messages").innerHTML += `<div class="typing">${esc(state.bot.name)} ${esc(st.status)}</div>`;
+    });
+  }
+}
+
+function fillUsers() {
+  const people = state.users.filter((u) => !u.is_bot);
+  const saved = store.get("user");
+  for (const form of [$("root-form"), $("thread-form")]) {
+    const select = form.elements.user;
+    const current = select.value || saved;
+    select.innerHTML = people.map((u) => `<option value="${esc(u.id)}">${esc(u.display_name || u.name)}${u.title ? " · " + esc(u.title) : ""}</option>`).join("");
+    if (people.some((u) => u.id === current)) select.value = current;
+  }
+}
+
+async function refresh() {
+  try {
+    const res = await fetch("/_fake/state", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    const next = await res.json();
+    const sig = JSON.stringify([next.connected, next.channels, next.users.length, next.messages.length,
+      next.messages.map((m) => m.reactions.length).join(","), next.statuses, next.ephemerals.length]);
+    const usersChanged = next.users.length !== state.users.length;
+    state = next;
+    users = Object.fromEntries(state.users.map((u) => [u.id, u]));
+    if (usersChanged) fillUsers();
+    if (sig !== lastSig) { lastSig = sig; render(); }
+  } catch (err) {
+    $("status").textContent = "mock unreachable";
+    $("status").className = "pill bad";
+  }
+}
+
+// Files waiting to be sent with the next message, per form.
+const pending = new Map();
+
+function renderPending(form) {
+  const files = pending.get(form) || [];
+  form.querySelector(".pending").innerHTML = files.map((f, i) =>
+    `<span class="file-chip">📎 ${esc(f.name)} <span class="size">${esc(size(f.size))}</span><button type="button" data-remove="${i}" title="Remove">×</button></span>`).join("");
+}
+
+function addFiles(form, files) {
+  const list = pending.get(form) || [];
+  for (const f of files) list.push(f);
+  pending.set(form, list);
+  renderPending(form);
+}
+
+async function base64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+async function send(form, thread) {
+  const text = form.elements.text.value;
+  const error = form.querySelector(".error");
+  const files = pending.get(form) || [];
+  if ((!text.trim() && !files.length) || !channel) return;
+  store.set("user", form.elements.user.value);
+  error.textContent = "";
+  const payload = await Promise.all(files.map(async (f) => ({ name: f.name, mimetype: f.type, content_base64: await base64(f) })));
+  const res = await fetch("/_fake/say", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ channel, user: form.elements.user.value, text, thread_ts: thread || "", files: payload }),
+  });
+  if (!res.ok) { error.textContent = (await res.text()).trim(); return; }
+  form.elements.text.value = "";
+  pending.delete(form);
+  renderPending(form);
+  await refresh();
+  const list = thread ? $("thread-messages") : $("messages");
+  list.scrollTop = list.scrollHeight;
+}
+
+for (const [form, thread] of [[$("root-form"), () => null], [$("thread-form"), () => threadTS]]) {
+  form.addEventListener("submit", (e) => { e.preventDefault(); send(form, thread()); });
+  form.elements.text.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(form, thread()); }
+  });
+  form.querySelector("[data-insert]").addEventListener("click", (e) => {
+    const area = form.elements.text;
+    area.value = e.target.dataset.insert + area.value;
+    area.focus();
+  });
+  form.querySelector("[data-attach]").addEventListener("click", () => form.elements.files.click());
+  form.elements.files.addEventListener("change", (e) => { addFiles(form, e.target.files); e.target.value = ""; });
+  form.elements.text.addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (!files.length) return;
+    e.preventDefault();
+    // Pasted screenshots are all called image.png, as in Slack.
+    addFiles(form, files.map((f) => new File([f], f.name || "image.png", { type: f.type })));
+  });
+  form.querySelector(".pending").addEventListener("click", (e) => {
+    const i = e.target.closest("[data-remove]")?.dataset.remove;
+    if (i === undefined) return;
+    pending.get(form).splice(+i, 1);
+    renderPending(form);
+  });
+}
+
+$("channels").addEventListener("click", (e) => {
+  const id = e.target.closest("[data-channel]")?.dataset.channel;
+  if (!id) return;
+  channel = id; threadTS = null; store.set("channel", id); render();
+});
+
+document.body.addEventListener("click", (e) => {
+  const ts = e.target.closest("[data-thread]")?.dataset.thread;
+  if (!ts) return;
+  threadTS = ts; render();
+  $("thread-form").elements.text.focus();
+});
+
+$("thread-close").addEventListener("click", () => { threadTS = null; render(); });
+
+for (const form of [$("root-form"), $("thread-form")]) {
+  form.elements.user.addEventListener("change", (e) => {
+    store.set("user", e.target.value);
+    for (const other of [$("root-form"), $("thread-form")]) other.elements.user.value = e.target.value;
+  });
+}
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

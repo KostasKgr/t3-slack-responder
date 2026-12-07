@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh GitHub Copilot token for OpenShell provider
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=@WORKDIR@
+ExecStart=@WORKDIR@/scripts/refresh-copilot-token.sh
+StandardOutput=journal
+StandardError=journal

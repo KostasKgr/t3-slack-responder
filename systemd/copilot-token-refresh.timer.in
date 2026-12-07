@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodically refresh GitHub Copilot token for OpenShell provider
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=6h
+Persistent=true
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

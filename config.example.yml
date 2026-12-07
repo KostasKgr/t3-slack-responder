@@ -1,0 +1,154 @@
+# The responder against the real Slack and T3. Copy this file to config.yml and replace every
+# CHANGE-ME value. Commented settings are optional and show their defaults, except those whose
+# comment says "No default". The schema is internal/config/config.cue.
+#
+# Secrets never go in this file. Point slack.app_token_file, slack.bot_token_file and
+# t3.token_file at files readable only by the service account (chmod 600), or set SLACK_APP_TOKEN
+# (xapp-…), SLACK_BOT_TOKEN (xoxb-…) and T3_MCP_TOKEN in the environment (docs/slack-app.md,
+# docs/t3-mcp-auth.md).
+
+# Where the bot answers. Channel names are without the leading # and match case-insensitively;
+# invite the bot to each channel. It answers nowhere by default, and the responder refuses to
+# start until all is true or allow names a channel.
+channels:
+  # Every channel the bot is in, except direct messages and channels shared with other
+  # organisations (Slack Connect). With all: true, inviting the bot to a channel turns it on there.
+  # all: false
+  # Channels answered whatever their kind, such as a Slack Connect channel.
+  allow:
+    - CHANGE-ME-support-channel
+    - CHANGE-ME-bot-testing-channel
+  # No default. Channels never answered, even when in allow or with all: true.
+  # deny:
+  #   - general
+
+slack:
+  # api_url: https://slack.com/api/
+  # # Timeout for each Slack Web API call.
+  # http_timeout: 30s
+  # # Log Slack Web API and Socket Mode traffic.
+  # debug: false
+  # Files holding the Slack app-level (xapp-…) and bot (xoxb-…) tokens ("~/" expands to the home
+  # directory). SLACK_APP_TOKEN and SLACK_BOT_TOKEN win when set.
+  app_token_file: ~/.config/slack-responder/slack-app-token
+  bot_token_file: ~/.config/slack-responder/slack-bot-token
+  # # The status set under a Slack thread while the agent works on it, and set again while the
+  # # agent goes on. In a channel Slack shows its own label, "<bot> is working", instead of the
+  # # text (docs/t3-protocol.md#slack-thread-status). Empty sets none.
+  # working_status: is writing...
+  # # No default. Custom profile fields added to each participant the agent is introduced to, as
+  # # attribute: label. The attribute is how the agent sees the field (lowercase letters, digits
+  # # and _); the label is the field's name in the Slack profile, such as Team or Location. Needs
+  # # the users.profile:read scope. Leave it out to add none.
+  # profile_fields:
+  #   team: Team
+  #   location: Location
+
+t3:
+  # T3's orchestration MCP endpoint. A token approved through another origin of the same T3 also
+  # works here.
+  # mcp_url: http://127.0.0.1:3773/mcp
+
+  # The T3 project that the bot's threads are created in (docs/t3-project.md).
+  project_id: CHANGE-ME-t3-project-id
+
+  # No default. Set it to launch threads in a linked environment on another machine; leave it out
+  # to use the T3 host's own environment.
+  # environment_id: CHANGE-ME-t3-environment-id
+
+  # The model for new threads, as T3 names it. Leave the block out to use T3's default model.
+  model:
+    # The provider instance that runs the agent. A provider's built-in instance has the provider's
+    # name, such as pi. Other instances are named <provider>_<name in the UI>. Instances of
+    # one provider can differ in their sandbox, so use the instance configured for the responder.
+    instance_id: CHANGE-ME-provider-instance-id
+    # The provider of that instance, such as pi.
+    provider: CHANGE-ME-provider
+    # A model that the instance offers.
+    model: CHANGE-ME-model-id
+    # No default. Model options by ID; each model has its own options and values. Pi models take
+    # thinking, for example off, low, medium or high. Leave it out to use the model's defaults.
+    # options:
+    #   thinking: medium
+
+  # approval-required (default), auto-accept-edits, auto or full-access. The grant must allow
+  # the selected mode. See docs/t3-mcp-auth.md for the access levels.
+  # runtime_mode: approval-required
+
+  # File holding the MCP bearer token. A leading ~/ expands to the home directory. t3-auth finish
+  # records the token's expiry next to it, in <token_file>.expires, and the log warns before it.
+  token_file: ~/.config/slack-responder/t3-token
+
+  # Only calls to reply_tool that return reply_output are posted to Slack. Change these together
+  # with the agent's tool.
+  # reply_tool: reply_in_slack_thread
+  # reply_output: Message emitted for forwarding.
+
+store:
+  # SQLite database with the Slack-to-T3 thread mappings, the inbox and the pending replies. Use an
+  # absolute path on durable storage, writable by the service account, and back it up.
+  path: /var/lib/slack-responder/slack-responder.db
+
+# Agent turns across all threads. A turn runs until the agent is done with a message and any
+# others steered into it. While every slot is taken, a conversation whose message would start a
+# turn waits in line, and its turn starts when a slot frees, in the order the conversations
+# joined. A run started directly in T3 takes a slot too. Whoever mentions the bot in a conversation
+# that waits is told its place in a note only they see.
+# queue:
+#   # Turns that run at once. With one model slot, 1 keeps the model on one thread at a time, so
+#   # it switches threads only between turns.
+#   slots: 1
+#   # Conversations that may wait in line. A mention beyond that is told to try again later.
+#   # 0 turns every one away while the slots are taken.
+#   size: 5
+
+# How often T3 threads are read for the agent's replies. README.md ("Polling T3") describes the
+# load and the delays that follow from these settings.
+# poll:
+#   # Right after a message is sent, while the run is live.
+#   fast: 1s
+#   # While the run is live, after fast_for.
+#   quiet: 4s
+#   # While the thread waits on background work.
+#   waiting: 15s
+#   # Idle threads, to catch turns that maintainers start directly in T3.
+#   background: 30s
+#   # How long a thread stays on fast polling after a message is sent.
+#   fast_for: 3m
+#   # Idle threads active within this window keep a background poll.
+#   recent: 168h
+
+# Files shared in Slack. The responder downloads them with the bot token (files:read) when it
+# forwards their message, or a later mention brings in the earlier messages they belong to.
+# docs/adr/0001-shared-files-in-the-agent-sandbox.md explains the design.
+# files:
+  # No default. The folder each shared file is saved in, up to 50 MB a file, in a folder per
+  # conversation. Mount it read-only into the agent's sandbox at the same path, so the paths in
+  # the agent's messages also open on the T3 host. The responder creates it with mode 0311, so
+  # the conversations' folders can be opened but not listed. Only letters, digits, '.', '_', '-',
+  # '+' and '/', so Markdown links to the files need no escaping. Leave it out to describe files
+  # by name, type and size only, with a preview of text files.
+  # dir: /var/lib/slack-responder/shared-files
+  # Bytes of text-file preview (logs, snippets, configs) in a forwarded message, shared by its
+  # text files. A longer file keeps its start and its end; the whole file is at its path.
+  # 0 leaves the preview out.
+  # text_bytes: 8000
+  # How long a conversation's files are kept after its last activity.
+  # keep: 720h
+
+# Posting the agent's replies to Slack. The poller saves each reply it finds and wakes the
+# delivery worker, so a new reply is posted right away.
+# delivery:
+#   # The fallback: how often saved replies are checked for one that is due, such as a retry or a
+#   # reply left unsent by a restart. Also the first retry wait, doubling up to 1m.
+#   interval: 5s
+#   # Attempts before a reply is given up.
+#   max_attempts: 8
+
+# Forwarding Slack messages to T3. After the first failure the bot tells a mentioning user it
+# will keep retrying.
+# inbox:
+#   # Base of the retry backoff (doubling, up to 5m).
+#   retry: 5s
+#   # Attempts before a message is given up.
+#   max_attempts: 20
