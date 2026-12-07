@@ -1,16 +1,30 @@
-# Slack responder
+# Slack agents backed by T3 Code
 
-The responder forwards messages from allowed Slack channels to T3 threads. The agent's
-`reply_in_slack_thread` tool calls become replies in the Slack thread.
-[ARCHITECTURE.md](ARCHITECTURE.md) covers the design, and
-[docs/t3-protocol.md](docs/t3-protocol.md) covers the Slack and T3 protocols. Open work is in
-[TODO.md](TODO.md).
+Bring T3 Code agents into Slack conversations. The responder connects allowed Slack channels to a
+T3 project, forwards messages to an agent, and posts its replies back in the originating thread.
+
+- **Keep conversations in context:** Slack threads map to T3 threads, so people can follow up
+  where the conversation started.
+- **Give agents useful context:** messages and shared files reach the agent along with the
+  conversation.
+- **Run on your infrastructure:** the responder is a single Go service with durable routing
+  state, and uses your Slack app and T3 project.
+- **Develop locally:** fake Slack and T3 services let you try the integration without either
+  external service.
+
+The agent replies through the `reply_in_slack_thread` tool; the included implementation supports
+Pi. Other providers need their own implementation. See
+[ARCHITECTURE.md](ARCHITECTURE.md) for the design and [docs/t3-protocol.md](docs/t3-protocol.md)
+for the Slack and T3 protocols.
 
 ## Run
 
-Set up the [Slack app](docs/slack-app.md) and a [T3 project with the reply tool](docs/t3-project.md).
-The Go version is in [go.mod](go.mod). Run the commands from the responder checkout with
-[Go Task](https://taskfile.dev/installation/) installed.
+You need Go (the version is in [go.mod](go.mod)), [Go Task](https://taskfile.dev/installation/),
+a [Slack app](docs/slack-app.md), and a [T3 project with the reply tool](docs/t3-project.md).
+Run the commands below from the responder checkout. Build the application with `task build`.
+
+When sharing the agent in Slack with other people, run it in a sandbox to limit its access to
+the host and other resources. I plan to provide an OpenShell sandboxing guide if there is interest.
 
 `config.example.yml` describes every setting and shows its default. Copy it to `config.yml`,
 replace every `CHANGE-ME` value, and check the database path. Create the database
@@ -165,3 +179,7 @@ BLACKBOX_RACE=1 task test:blackbox # the same, with the binary built with -race
 
 What to test through the black box, what to unit-test, and when a fake may change:
 [ADR 0003](docs/adr/0003-black-box-tests-first.md).
+
+## License
+
+This project is available under the [MIT License](LICENSE).
